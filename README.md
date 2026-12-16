@@ -1,25 +1,13 @@
-> Candidato **0.8.0-rc.5**, base v0.7.0 congelata. Correzioni mirate di diagnostica e messaggi firewall; produzione non validata.
-> Percorso corrente: prima VM Hyper-V con foundation RC4 gia completata. Seguire [FOUNDATION-0.8.0-rc.5.md](FOUNDATION-0.8.0-rc.5.md).
-> I comandi pubblici 0.7.0 sotto restano riferiti alla release stabile precedente.
-
 # setup-server-linux
 
 Prepara un **Ubuntu Server LTS appena installato** per l'amministrazione con agenti, applicando la base collaudata
 sul server di origine: regole (`AGENTS.md`), documenti, checklist, script di controllo, manutenzione e monitoraggio.
 Versione: vedi `VERSION`.
 
-> **Stato: pre-release, non pronta per la produzione.** La 0.4.0 è stata collaudata su una VM pulita con
-> **Ubuntu Server 26.04.1 LTS** (Hyper-V), con esito "collaudo locale completato con esclusioni", ma con 29 richieste
-> di password e 8 script locali. La 0.5.0 ha introdotto il **comando unico** `sudo ops-installa`, collaudato su una
-> VM 26.04.1 da zero con esito "collaudo locale completato con esclusioni (7.1 10.3 11.2 12.8); validazione per
-> produzione incompleta" e un difetto (D1). La 0.5.1 corregge D1; la 0.6.0 rende la Knowledge Base facoltativa, con
-> repository scelto dall'utente e lettura via HTTPS. La 0.7.0 installa sempre quattro agenti di amministrazione con
-> sandbox (Claude Code, Codex CLI, Antigravity CLI, Gemini CLI) e fa scegliere quello della sessione; integra le
-> correzioni del collaudo 0.6.0. Gemini usa ora la sandbox nativa degli strumenti: sulla VM Ubuntu 26.04.1
-> legge il server e protegge la home (11 ottobre, Gemini 0.63.0, nessuna chiamata al modello).
-> Correzione Gemini dell'11 ottobre: 313/313 su Ubuntu 24.04 e 26.04 dal commit fisso `34b6f1f`.
-> Login reale e flusso della VM ancora da completare; dettagli in `payload/ops/docs/bootstrap/gemini-collaudo-2026-10-11.md`.
-> Prove ancora mancanti: sezione "Collaudo".
+> **Stato: `v0.8.0` — bootstrap generico di riferimento per nuovi server Ubuntu Server LTS** (hardening base, Docker
+> opzionale, `/srv/ops`, 4 agenti AI in sandbox, Knowledge Base facoltativa via HTTPS, registro questioni
+> `ops-questions.py`). I server già in produzione gestiscono il proprio disaster recovery separatamente (non
+> rilanciare il bootstrap su server già in produzione).
 
 ## Installazione (release identificata, integrità verificata)
 
@@ -27,20 +15,22 @@ Sulla macchina nuova, come **utente amministratore normale** creato dall'install
 non root), con l'impronta SHA-256 riportata nella pagina della release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/filippobrundia/setup-server-linux/v0.7.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/filippobrundia/setup-server-linux/v0.8.0/install.sh \
   | bash -s -- --sha256 <IMPRONTA> --check   # solo controllo: piano e conflitti, nessuna modifica
-curl -fsSL https://raw.githubusercontent.com/filippobrundia/setup-server-linux/v0.7.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/filippobrundia/setup-server-linux/v0.8.0/install.sh \
   | bash -s -- --sha256 <IMPRONTA>           # esecuzione (ripetibile)
+curl -fsSL https://raw.githubusercontent.com/filippobrundia/setup-server-linux/v0.8.0/install.sh \
+  | bash -s -- --sha256 <IMPRONTA> --configura --profilo docker --foundation
 ```
 
-`install.sh` rifiuta root, scarica l'archivio della release `v0.7.0`, lo confronta con `SHA256SUMS` della release e
-con l'impronta passata a `--sha256`, lo estrae in `~/setup-server-linux-0.7.0` e avvia
+`install.sh` rifiuta root, scarica l'archivio della release `v0.8.0`, lo confronta con `SHA256SUMS` della release e
+con l'impronta passata a `--sha256`, lo estrae in `~/setup-server-linux-0.8.0` e avvia
 `sudo bootstrap.sh --admin <utente>` (sudo chiede la password). Gli agenti e i loro login restano nell'account
 dell'amministratore (Antigravity: programma di root in `/opt/ops-agenti`). Opzioni: `--owner "Nome"` (nome del
 proprietario usato nelle regole; di default il primo nome del campo GECOS), `--agente claude|codex|agy|gemini` (agente
 della sessione senza domanda finale).
 
-Alternativa manuale: scaricare `setup-server-linux-0.7.0.tar.gz` e `SHA256SUMS` dalla release,
+Alternativa manuale: scaricare `setup-server-linux-0.8.0.tar.gz` e `SHA256SUMS` dalla release,
 `sha256sum -c SHA256SUMS`, estrarre e lanciare `sudo ./bootstrap.sh --admin "$USER" [--check]`.
 
 Alla fine il bootstrap chiede **"Con quale agente vuoi avviare la sessione? Claude Code / Codex CLI / Antigravity CLI /
@@ -63,6 +53,14 @@ L'agente legge gli esiti in `/var/log/ops-installa/` senza sudo; nessun output d
 
 Sistemi: Ubuntu Server LTS; collaudo su macchina reale con **Ubuntu 26.04** (VM), prove automatiche in container
 24.04 e 26.04. Su 26.04 il client NTP predefinito è chrony (accettato dalla checklist).
+
+## Novità della 0.8.0 (2026-12-16)
+
+| Novità o correzione | Dove |
+|---|---|
+| Registro persistente delle questioni amministrative (`sync`, `next`, `advance`, sospensione/ripresa e raccolta diagnostica `collect`) | `bin/ops-questions.py`, `docs/admin-questions/README.md`, `AGENTS.md` |
+| Flusso deterministico `configura-server` / `ops-installa` (`FOUNDATION_ONLY`, modalità `--foundation`/`--vm`, collaudo backup isolato `--collaudo-backup-vm`, scadenza rollback firewall condivisa) | `bin/configura-server`, `docs/bootstrap/ops-installa`, `passo7-impostazioni.sh`, `passo10-collaudo-vm.sh` |
+| Affidabilità agenti e installer (`ops-agy` con stderr/exit code espliciti e timeout SIGKILL, arresto bootstrap su verifica agente fallita, `kb sync --strict`, checksum LF/CRLF) | `maint/ops-agy`, `bootstrap.sh`, `bin/kb`, `install.sh` |
 
 ## Novità della 0.7.0 (agenti di amministrazione e correzioni del collaudo 0.6.0, 2026-10-06)
 
